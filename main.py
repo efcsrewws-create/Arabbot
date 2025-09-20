@@ -15,6 +15,7 @@ import os
 from datetime import datetime, timedelta
 import logging
 from dotenv import load_dotenv
+from typing import Optional
 
 # تحميل متغيرات البيئة
 load_dotenv()
@@ -173,8 +174,11 @@ arabic_bot = ArabicBot()
 @bot.event
 async def on_ready():
     """عند اتصال البوت بديسكورد"""
-    logger.info(f'تم تسجيل الدخول باسم {bot.user.name}')
-    logger.info(f'معرف البوت: {bot.user.id}')
+    if bot.user:
+        logger.info(f'تم تسجيل الدخول باسم {bot.user.name}')
+        logger.info(f'معرف البوت: {bot.user.id}')
+    else:
+        logger.info('البوت متصل ولكن لم يتم التعرف على المستخدم بعد')
     
     # إنشاء قاعدة البيانات
     await arabic_bot.init_database()
@@ -204,7 +208,10 @@ async def on_member_join(member):
                    f"استخدم `!مساعدة` لمعرفة الأوامر المتاحة",
         color=0x00ff00
     )
-    embed.set_thumbnail(url=member.avatar.url if member.avatar else member.default_avatar.url)
+    if member.avatar:
+        embed.set_thumbnail(url=member.avatar.url)
+    else:
+        embed.set_thumbnail(url=member.default_avatar.url)
     embed.add_field(name="💰 رصيدك الابتدائي", value="1000 عملة ذهبية", inline=True)
     embed.add_field(name="📈 مستواك", value="المستوى 1", inline=True)
     
@@ -237,7 +244,7 @@ async def on_message(message):
 # ===== أوامر النظام البنكي =====
 
 @bot.command(name='رصيد', aliases=['balance', 'بنك'])
-async def balance(ctx, member: discord.Member = None):
+async def balance(ctx, member: Optional[discord.Member] = None):
     """عرض رصيد المستخدم"""
     target = member or ctx.author
     user_data = await arabic_bot.get_user_data(target.id)
@@ -251,7 +258,10 @@ async def balance(ctx, member: discord.Member = None):
         value=f"💎 {user_data[2]:,.0f} عملة ذهبية",
         inline=False
     )
-    embed.set_thumbnail(url=target.avatar.url if target.avatar else target.default_avatar.url)
+    if target.avatar:
+        embed.set_thumbnail(url=target.avatar.url)
+    else:
+        embed.set_thumbnail(url=target.default_avatar.url)
     
     await ctx.send(embed=embed)
 
@@ -281,7 +291,7 @@ async def transfer(ctx, member: discord.Member, amount: float):
         await db.execute('''
             INSERT INTO transactions (from_user, to_user, amount, type, description)
             VALUES (?, ?, ?, ?, ?)
-        ''', (ctx.author.id, member.id, amount, 'تحويل', f'تحويل من {ctx.author.name} إلى {member.name}'))
+        ''', (ctx.author.id, member.id, amount, 'تحويل', f'تحويل من {ctx.author.display_name} إلى {member.display_name}'))
         await db.commit()
     
     embed = discord.Embed(
@@ -629,7 +639,7 @@ async def trivia(ctx):
 # ===== نظام الملف الشخصي =====
 
 @bot.command(name='ملفي', aliases=['profile'])
-async def profile(ctx, member: discord.Member = None):
+async def profile(ctx, member: Optional[discord.Member] = None):
     """عرض الملف الشخصي"""
     target = member or ctx.author
     user_data = await arabic_bot.get_user_data(target.id)
@@ -643,7 +653,10 @@ async def profile(ctx, member: discord.Member = None):
         title=f"👤 ملف {target.display_name}",
         color=target.top_role.color
     )
-    embed.set_thumbnail(url=target.avatar.url if target.avatar else target.default_avatar.url)
+    if target.avatar:
+        embed.set_thumbnail(url=target.avatar.url)
+    else:
+        embed.set_thumbnail(url=target.default_avatar.url)
     
     embed.add_field(name="💎 الرصيد", value=f"{user_data[2]:,.0f} عملة", inline=True)
     embed.add_field(name="📈 المستوى", value=f"{current_level}", inline=True)
@@ -726,7 +739,8 @@ async def shop(ctx, page: int = 1):
         items = await cursor.fetchall()
         
         cursor = await db.execute('SELECT COUNT(*) FROM shop_items')
-        total_items = (await cursor.fetchone())[0]
+        count_result = await cursor.fetchone()
+        total_items = count_result[0] if count_result else 0
     
     if not items:
         await ctx.send("لا توجد عناصر في المتجر!")
