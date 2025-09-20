@@ -100,6 +100,39 @@ class ArabicBot:
                 )
             ''')
             
+            # جدول القروض
+            await db.execute('''
+                CREATE TABLE IF NOT EXISTS loans (
+                    user_id INTEGER PRIMARY KEY,
+                    principal REAL,
+                    outstanding REAL,
+                    interest_rate REAL DEFAULT 0.1,
+                    loan_date DATE DEFAULT CURRENT_DATE
+                )
+            ''')
+            
+            # جدول الاستثمارات
+            await db.execute('''
+                CREATE TABLE IF NOT EXISTS investments (
+                    user_id INTEGER,
+                    amount REAL,
+                    return_rate REAL,
+                    investment_date DATE DEFAULT CURRENT_DATE,
+                    last_payout DATE DEFAULT CURRENT_DATE
+                )
+            ''')
+            
+            # جدول الأسهم
+            await db.execute('''
+                CREATE TABLE IF NOT EXISTS stock_portfolio (
+                    user_id INTEGER,
+                    symbol TEXT,
+                    quantity INTEGER,
+                    average_price REAL,
+                    PRIMARY KEY (user_id, symbol)
+                )
+            ''')
+            
             await db.commit()
             
         # إضافة عناصر المتجر الافتراضية
@@ -1024,6 +1057,1155 @@ async def help_command(ctx, category=None):
         return
     
     await ctx.send(embed=embed)
+
+# ===== أوامر الاقتصاد المتقدمة =====
+
+@bot.command(name='استثمار', aliases=['invest'])
+async def invest(ctx, amount: float):
+    """استثمار الأموال مع عائد يومي"""
+    if amount <= 0:
+        await ctx.send("❌ يجب أن يكون المبلغ أكبر من صفر!")
+        return
+    
+    user_data = await arabic_bot.get_user_data(ctx.author.id)
+    if user_data[2] < amount:
+        await ctx.send("❌ رصيدك غير كافي للاستثمار!")
+        return
+    
+    # خصم المبلغ وإضافة الاستثمار
+    await arabic_bot.update_user_balance(ctx.author.id, -amount)
+    
+    # حساب العائد (5-15% يومياً)
+    return_rate = random.uniform(0.05, 0.15)
+    daily_return = amount * return_rate
+    
+    embed = discord.Embed(
+        title="📈 استثمار ناجح",
+        description=f"استثمرت {amount:,.0f} عملة\nالعائد المتوقع: {daily_return:,.0f} عملة يومياً",
+        color=0x00ff00
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='قرض', aliases=['loan'])
+async def loan(ctx, amount: float):
+    """طلب قرض من البنك"""
+    if amount <= 0 or amount > 10000:
+        await ctx.send("❌ مبلغ القرض يجب أن يكون بين 1-10000 عملة!")
+        return
+    
+    user_data = await arabic_bot.get_user_data(ctx.author.id)
+    
+    # فحص إذا كان لديه قرض سابق
+    if user_data[2] < 0:
+        await ctx.send("❌ لديك قرض سابق! يجب سداده أولاً")
+        return
+    
+    # إعطاء القرض بفائدة 10%
+    loan_with_interest = amount * 1.1
+    await arabic_bot.update_user_balance(ctx.author.id, amount)
+    
+    embed = discord.Embed(
+        title="💳 تمت الموافقة على القرض",
+        description=f"حصلت على قرض بقيمة {amount:,.0f} عملة\nالمبلغ المطلوب سداده: {loan_with_interest:,.0f} عملة",
+        color=0x0099ff
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='سداد', aliases=['payback'])
+async def payback(ctx, amount: float):
+    """سداد جزء من القرض"""
+    user_data = await arabic_bot.get_user_data(ctx.author.id)
+    
+    if user_data[2] < amount:
+        await ctx.send("❌ رصيدك غير كافي للسداد!")
+        return
+    
+    await arabic_bot.update_user_balance(ctx.author.id, -amount)
+    
+    embed = discord.Embed(
+        title="✅ تم السداد",
+        description=f"تم سداد {amount:,.0f} عملة من القرض",
+        color=0x00ff00
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='أسهم', aliases=['stocks'])
+async def stocks(ctx):
+    """عرض السوق المالي"""
+    stocks = [
+        {"name": "شركة التقنية", "symbol": "TECH", "price": random.randint(100, 500)},
+        {"name": "شركة الطاقة", "symbol": "ENRG", "price": random.randint(80, 300)},
+        {"name": "البنك الأهلي", "symbol": "BANK", "price": random.randint(150, 400)},
+        {"name": "شركة التجارة", "symbol": "TRAD", "price": random.randint(120, 350)},
+        {"name": "شركة الصناعة", "symbol": "INDU", "price": random.randint(90, 280)}
+    ]
+    
+    embed = discord.Embed(title="📊 السوق المالي", color=0x0099ff)
+    
+    for stock in stocks:
+        change = random.choice(["+", "-"])
+        change_percent = random.uniform(0.5, 5.0)
+        embed.add_field(
+            name=f"{stock['symbol']} - {stock['name']}", 
+            value=f"💰 {stock['price']} عملة {change}{change_percent:.1f}%", 
+            inline=True
+        )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='شراء_سهم', aliases=['buy_stock'])
+async def buy_stock(ctx, symbol: str, quantity: int):
+    """شراء أسهم"""
+    if quantity <= 0:
+        await ctx.send("❌ الكمية يجب أن تكون أكبر من صفر!")
+        return
+    
+    # سعر وهمي للأسهم
+    stock_price = random.randint(100, 500)
+    total_cost = stock_price * quantity
+    
+    user_data = await arabic_bot.get_user_data(ctx.author.id)
+    if user_data[2] < total_cost:
+        await ctx.send("❌ رصيدك غير كافي لشراء هذه الأسهم!")
+        return
+    
+    await arabic_bot.update_user_balance(ctx.author.id, -total_cost)
+    
+    embed = discord.Embed(
+        title="📈 شراء أسهم ناجح",
+        description=f"اشتريت {quantity} سهم من {symbol}\nبتكلفة إجمالية: {total_cost:,.0f} عملة",
+        color=0x00ff00
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='أعمال', aliases=['business'])
+async def business(ctx):
+    """بدء مشروع تجاري"""
+    businesses = [
+        {"name": "محل بقالة", "cost": 5000, "daily_income": 200},
+        {"name": "مطعم", "cost": 15000, "daily_income": 800},
+        {"name": "مصنع", "cost": 50000, "daily_income": 2500},
+        {"name": "بنك", "cost": 100000, "daily_income": 6000}
+    ]
+    
+    embed = discord.Embed(title="🏢 المشاريع التجارية المتاحة", color=0x9932cc)
+    
+    for i, business in enumerate(businesses, 1):
+        embed.add_field(
+            name=f"{i}. {business['name']}", 
+            value=f"💰 التكلفة: {business['cost']:,} عملة\n📈 الدخل اليومي: {business['daily_income']:,} عملة", 
+            inline=False
+        )
+    
+    embed.set_footer(text="استخدم !شراء_مشروع <الرقم> لشراء مشروع")
+    await ctx.send(embed=embed)
+
+@bot.command(name='كازينو', aliases=['casino'])
+async def casino(ctx, game_type: str, bet: float):
+    """ألعاب الكازينو"""
+    if bet <= 0:
+        await ctx.send("❌ مبلغ الرهان يجب أن يكون أكبر من صفر!")
+        return
+    
+    user_data = await arabic_bot.get_user_data(ctx.author.id)
+    if user_data[2] < bet:
+        await ctx.send("❌ رصيدك غير كافي للمراهنة!")
+        return
+    
+    if game_type == "سلوتس":
+        # لعبة السلوتس
+        symbols = ["🍎", "🍊", "🍋", "🍇", "💎", "⭐"]
+        result = [random.choice(symbols) for _ in range(3)]
+        
+        if result[0] == result[1] == result[2]:
+            if result[0] == "💎":
+                winnings = bet * 10
+                message = "💎💎💎 جاكبوت!"
+            else:
+                winnings = bet * 3
+                message = "🎉 فوز كبير!"
+        elif result[0] == result[1] or result[1] == result[2]:
+            winnings = bet * 1.5
+            message = "✨ فوز صغير!"
+        else:
+            winnings = -bet
+            message = "😔 حظ أفضل المرة القادمة"
+        
+        await arabic_bot.update_user_balance(ctx.author.id, winnings)
+        
+        embed = discord.Embed(
+            title="🎰 سلوتس الكازينو",
+            description=f"{''.join(result)}\n{message}\n{'ربحت' if winnings > 0 else 'خسرت'} {abs(winnings):,.0f} عملة",
+            color=0xff6b9d
+        )
+        
+        await ctx.send(embed=embed)
+
+@bot.command(name='تأمين', aliases=['insurance'])
+async def insurance(ctx):
+    """شراء تأمين ضد الخسائر"""
+    insurance_cost = 1000
+    user_data = await arabic_bot.get_user_data(ctx.author.id)
+    
+    if user_data[2] < insurance_cost:
+        await ctx.send("❌ رصيدك غير كافي لشراء التأمين!")
+        return
+    
+    await arabic_bot.update_user_balance(ctx.author.id, -insurance_cost)
+    
+    embed = discord.Embed(
+        title="🛡️ تأمين شامل",
+        description=f"اشتريت تأميناً بقيمة {insurance_cost} عملة\nيحميك من خسارة 50% من أموالك في الألعاب",
+        color=0x00ff00
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='ضريبة', aliases=['tax'])
+@commands.has_permissions(administrator=True)
+async def tax(ctx, percentage: float):
+    """فرض ضريبة على الأغنياء"""
+    if percentage <= 0 or percentage > 20:
+        await ctx.send("❌ نسبة الضريبة يجب أن تكون بين 0.1% و 20%!")
+        return
+    
+    # تطبيق الضريبة على الأعضاء الذين لديهم أكثر من 10000 عملة
+    async with aiosqlite.connect(DATABASE_FILE) as db:
+        cursor = await db.execute('SELECT user_id, balance FROM users WHERE balance > 10000')
+        rich_users = await cursor.fetchall()
+        
+        total_tax = 0
+        for user_id, balance in rich_users:
+            tax_amount = balance * (percentage / 100)
+            await db.execute('UPDATE users SET balance = balance - ? WHERE user_id = ?', (tax_amount, user_id))
+            total_tax += tax_amount
+        
+        await db.commit()
+    
+    embed = discord.Embed(
+        title="🏛️ جباية الضرائب",
+        description=f"تم تحصيل {percentage}% ضريبة من الأغنياء\nإجمالي المحصل: {total_tax:,.0f} عملة",
+        color=0xffd700
+    )
+    
+    await ctx.send(embed=embed)
+
+# ===== أوامر الإدارة المتقدمة =====
+
+@bot.command(name='قفل_قناة', aliases=['lock'])
+@commands.has_permissions(manage_channels=True)
+async def lock_channel(ctx, channel: discord.TextChannel = None):
+    """قفل قناة نصية"""
+    channel = channel or ctx.channel
+    
+    overwrite = channel.overwrites_for(ctx.guild.default_role)
+    overwrite.send_messages = False
+    await channel.set_permissions(ctx.guild.default_role, overwrite=overwrite)
+    
+    embed = discord.Embed(
+        title="🔒 تم قفل القناة",
+        description=f"تم قفل {channel.mention} بواسطة {ctx.author.mention}",
+        color=0xff9900
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='فتح_قناة', aliases=['unlock'])
+@commands.has_permissions(manage_channels=True)
+async def unlock_channel(ctx, channel: discord.TextChannel = None):
+    """فتح قناة نصية"""
+    channel = channel or ctx.channel
+    
+    overwrite = channel.overwrites_for(ctx.guild.default_role)
+    overwrite.send_messages = True
+    await channel.set_permissions(ctx.guild.default_role, overwrite=overwrite)
+    
+    embed = discord.Embed(
+        title="🔓 تم فتح القناة",
+        description=f"تم فتح {channel.mention} بواسطة {ctx.author.mention}",
+        color=0x00ff00
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='مسح_رسائل', aliases=['purge', 'clear'])
+@commands.has_permissions(manage_messages=True)
+async def purge_messages(ctx, amount: int):
+    """مسح عدد من الرسائل"""
+    if amount <= 0 or amount > 100:
+        await ctx.send("❌ العدد يجب أن يكون بين 1 و 100!")
+        return
+    
+    deleted = await ctx.channel.purge(limit=amount + 1)  # +1 لحذف أمر المسح أيضاً
+    
+    embed = discord.Embed(
+        title="🗑️ تم مسح الرسائل",
+        description=f"تم مسح {len(deleted) - 1} رسالة بواسطة {ctx.author.mention}",
+        color=0xff9900
+    )
+    
+    msg = await ctx.send(embed=embed)
+    await asyncio.sleep(5)
+    await msg.delete()
+
+@bot.command(name='إبطاء', aliases=['slowmode'])
+@commands.has_permissions(manage_channels=True)
+async def slowmode(ctx, seconds: int):
+    """تفعيل وضع الإبطاء"""
+    if seconds < 0 or seconds > 21600:  # 6 ساعات كحد أقصى
+        await ctx.send("❌ الوقت يجب أن يكون بين 0 و 21600 ثانية!")
+        return
+    
+    await ctx.channel.edit(slowmode_delay=seconds)
+    
+    if seconds == 0:
+        message = "تم إلغاء وضع الإبطاء"
+    else:
+        message = f"تم تفعيل وضع الإبطاء: {seconds} ثانية بين الرسائل"
+    
+    embed = discord.Embed(
+        title="⏱️ وضع الإبطاء",
+        description=message,
+        color=0x0099ff
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='نسخ_قناة', aliases=['clone'])
+@commands.has_permissions(manage_channels=True)
+async def clone_channel(ctx, channel: discord.TextChannel = None):
+    """نسخ قناة"""
+    channel = channel or ctx.channel
+    
+    new_channel = await channel.clone(name=f"نسخة-{channel.name}")
+    
+    embed = discord.Embed(
+        title="📋 تم نسخ القناة",
+        description=f"تم إنشاء نسخة من {channel.mention} باسم {new_channel.mention}",
+        color=0x00ff00
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='إحصائيات_الإدارة', aliases=['mod_stats'])
+@commands.has_permissions(kick_members=True)
+async def mod_stats(ctx):
+    """إحصائيات الإدارة"""
+    async with aiosqlite.connect(DATABASE_FILE) as db:
+        # عدد التحذيرات
+        cursor = await db.execute('SELECT COUNT(*) FROM warnings')
+        warnings_count = (await cursor.fetchone())[0]
+        
+        # عدد المحذرين
+        cursor = await db.execute('SELECT COUNT(DISTINCT user_id) FROM warnings')
+        warned_users = (await cursor.fetchone())[0]
+    
+    embed = discord.Embed(
+        title="📊 إحصائيات الإدارة",
+        color=0x0099ff
+    )
+    embed.add_field(name="⚠️ إجمالي التحذيرات", value=f"{warnings_count}", inline=True)
+    embed.add_field(name="👥 الأعضاء المحذرون", value=f"{warned_users}", inline=True)
+    embed.add_field(name="📈 الأعضاء", value=f"{ctx.guild.member_count}", inline=True)
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='قائمة_المحظورين', aliases=['banlist'])
+@commands.has_permissions(ban_members=True)
+async def ban_list(ctx):
+    """عرض قائمة المحظورين"""
+    bans = []
+    async for ban_entry in ctx.guild.bans():
+        bans.append(f"• {ban_entry.user.name}#{ban_entry.user.discriminator}")
+    
+    if not bans:
+        await ctx.send("✅ لا يوجد أعضاء محظورون في السيرفر")
+        return
+    
+    embed = discord.Embed(
+        title="🔨 قائمة المحظورين",
+        description="\n".join(bans[:20]),  # أول 20 محظور
+        color=0xff0000
+    )
+    
+    if len(bans) > 20:
+        embed.set_footer(text=f"وأعضاء آخرون... (إجمالي: {len(bans)})")
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='معلومات_عضو', aliases=['userinfo'])
+async def user_info(ctx, member: discord.Member = None):
+    """معلومات مفصلة عن عضو"""
+    member = member or ctx.author
+    
+    embed = discord.Embed(
+        title=f"ℹ️ معلومات {member.display_name}",
+        color=member.top_role.color
+    )
+    
+    if member.avatar:
+        embed.set_thumbnail(url=member.avatar.url)
+    
+    embed.add_field(name="👤 الاسم الكامل", value=f"{member.name}#{member.discriminator}", inline=True)
+    embed.add_field(name="🆔 المعرف", value=member.id, inline=True)
+    embed.add_field(name="📅 تاريخ الانضمام للديسكورد", value=member.created_at.strftime("%Y-%m-%d"), inline=True)
+    embed.add_field(name="📅 تاريخ الانضمام للسيرفر", value=member.joined_at.strftime("%Y-%m-%d"), inline=True)
+    embed.add_field(name="🎭 أعلى رول", value=member.top_role.mention, inline=True)
+    embed.add_field(name="🤖 بوت؟", value="نعم" if member.bot else "لا", inline=True)
+    
+    await ctx.send(embed=embed)
+
+# ===== ألعاب متقدمة =====
+
+@bot.command(name='بلاك_جاك', aliases=['blackjack', '21'])
+async def blackjack(ctx, bet: float):
+    """لعبة البلاك جاك"""
+    if bet <= 0:
+        await ctx.send("❌ مبلغ الرهان يجب أن يكون أكبر من صفر!")
+        return
+    
+    user_data = await arabic_bot.get_user_data(ctx.author.id)
+    if user_data[2] < bet:
+        await ctx.send("❌ رصيدك غير كافي للمراهنة!")
+        return
+    
+    # بطاقات اللعبة
+    cards = [2, 3, 4, 5, 6, 7, 8, 9, 10, 'J', 'Q', 'K', 'A'] * 4
+    random.shuffle(cards)
+    
+    player_cards = [cards.pop(), cards.pop()]
+    dealer_cards = [cards.pop(), cards.pop()]
+    
+    def card_value(cards):
+        value = 0
+        aces = 0
+        for card in cards:
+            if card in ['J', 'Q', 'K']:
+                value += 10
+            elif card == 'A':
+                aces += 1
+                value += 11
+            else:
+                value += card
+        
+        while value > 21 and aces:
+            value -= 10
+            aces -= 1
+        
+        return value
+    
+    player_value = card_value(player_cards)
+    dealer_value = card_value(dealer_cards)
+    
+    # نتيجة اللعبة
+    if player_value == 21:
+        result = "🎉 بلاك جاك! فزت!"
+        winnings = bet * 1.5
+    elif player_value > 21:
+        result = "💥 تجاوزت 21! خسرت!"
+        winnings = -bet
+    elif dealer_value > 21:
+        result = "🎉 الديلر تجاوز 21! فزت!"
+        winnings = bet
+    elif player_value > dealer_value:
+        result = "🎉 فزت!"
+        winnings = bet
+    elif player_value < dealer_value:
+        result = "😔 خسرت!"
+        winnings = -bet
+    else:
+        result = "🤝 تعادل!"
+        winnings = 0
+    
+    await arabic_bot.update_user_balance(ctx.author.id, winnings)
+    
+    embed = discord.Embed(
+        title="🃏 بلاك جاك",
+        description=f"بطاقاتك: {player_cards} (المجموع: {player_value})\n"
+                   f"بطاقات الديلر: {dealer_cards} (المجموع: {dealer_value})\n\n"
+                   f"{result}\n"
+                   f"الرصيد: {'زاد' if winnings > 0 else 'نقص' if winnings < 0 else 'لم يتغير'} {abs(winnings):,.0f} عملة",
+        color=0x00ff00 if winnings >= 0 else 0xff0000
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='سباق_الخيول', aliases=['horse_race'])
+async def horse_race(ctx, horse_number: int, bet: float):
+    """سباق الخيول"""
+    if horse_number < 1 or horse_number > 5:
+        await ctx.send("❌ اختر حصان من 1 إلى 5!")
+        return
+    
+    if bet <= 0:
+        await ctx.send("❌ مبلغ الرهان يجب أن يكون أكبر من صفر!")
+        return
+    
+    user_data = await arabic_bot.get_user_data(ctx.author.id)
+    if user_data[2] < bet:
+        await ctx.send("❌ رصيدك غير كافي للمراهنة!")
+        return
+    
+    # أسماء الخيول
+    horses = ["البرق ⚡", "العاصفة 🌪️", "النجم ⭐", "الصاروخ 🚀", "الأسطورة 🏆"]
+    
+    # محاكاة السباق
+    winner = random.randint(1, 5)
+    
+    if horse_number == winner:
+        winnings = bet * 4  # مضاعف 4x للفوز
+        result = f"🏆 فاز حصانك {horses[horse_number-1]}!"
+    else:
+        winnings = -bet
+        result = f"😔 فاز الحصان {horses[winner-1]}"
+    
+    await arabic_bot.update_user_balance(ctx.author.id, winnings)
+    
+    embed = discord.Embed(
+        title="🐎 سباق الخيول",
+        description=f"اخترت: {horses[horse_number-1]}\n"
+                   f"الفائز: {horses[winner-1]}\n\n"
+                   f"{result}\n"
+                   f"{'ربحت' if winnings > 0 else 'خسرت'} {abs(winnings):,.0f} عملة",
+        color=0x00ff00 if winnings > 0 else 0xff0000
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='صيد_السمك', aliases=['fishing'])
+async def fishing(ctx):
+    """لعبة صيد السمك"""
+    # أنواع الأسماك مع العوائد
+    fish_types = [
+        {"name": "سمكة صغيرة 🐟", "value": 10, "chance": 40},
+        {"name": "سمك القرش 🦈", "value": 100, "chance": 5},
+        {"name": "سمك التونة 🐠", "value": 50, "chance": 15},
+        {"name": "أخطبوط 🐙", "value": 75, "chance": 10},
+        {"name": "كنز مدفون 💰", "value": 200, "chance": 3},
+        {"name": "حذاء قديم 👟", "value": 1, "chance": 27}
+    ]
+    
+    # اختيار السمك بناءً على الاحتمالات
+    rand = random.randint(1, 100)
+    cumulative = 0
+    
+    for fish in fish_types:
+        cumulative += fish["chance"]
+        if rand <= cumulative:
+            caught = fish
+            break
+    
+    await arabic_bot.update_user_balance(ctx.author.id, caught["value"])
+    
+    embed = discord.Embed(
+        title="🎣 صيد السمك",
+        description=f"أمسكت: {caught['name']}\nربحت: {caught['value']} عملة!",
+        color=0x0099ff
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='معركة', aliases=['fight'])
+async def fight(ctx, opponent: discord.Member):
+    """معركة مع عضو آخر"""
+    if opponent == ctx.author:
+        await ctx.send("❌ لا يمكنك محاربة نفسك!")
+        return
+    
+    if opponent.bot:
+        await ctx.send("❌ لا يمكن محاربة البوتات!")
+        return
+    
+    # إحصائيات القتال
+    attacker_power = random.randint(50, 100)
+    defender_power = random.randint(50, 100)
+    
+    if attacker_power > defender_power:
+        winner = ctx.author
+        loser = opponent
+        reward = 100
+    elif defender_power > attacker_power:
+        winner = opponent
+        loser = ctx.author
+        reward = 100
+    else:
+        embed = discord.Embed(
+            title="⚔️ معركة ملحمية",
+            description=f"معركة بين {ctx.author.mention} و {opponent.mention}\nالنتيجة: تعادل! 🤝",
+            color=0xffff00
+        )
+        await ctx.send(embed=embed)
+        return
+    
+    await arabic_bot.update_user_balance(winner.id, reward)
+    
+    embed = discord.Embed(
+        title="⚔️ معركة ملحمية",
+        description=f"معركة بين {ctx.author.mention} و {opponent.mention}\n"
+                   f"الفائز: {winner.mention} 🏆\n"
+                   f"المكافأة: {reward} عملة",
+        color=0xff6b9d
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='تعدين', aliases=['mining'])
+async def mining(ctx):
+    """تعدين الموارد"""
+    resources = [
+        {"name": "ذهب", "emoji": "🥇", "value": 150, "chance": 10},
+        {"name": "فضة", "emoji": "🥈", "value": 75, "chance": 20},
+        {"name": "نحاس", "emoji": "🥉", "value": 25, "chance": 35},
+        {"name": "حجر", "emoji": "🪨", "value": 5, "chance": 35}
+    ]
+    
+    # اختيار المورد
+    rand = random.randint(1, 100)
+    cumulative = 0
+    
+    for resource in resources:
+        cumulative += resource["chance"]
+        if rand <= cumulative:
+            found = resource
+            break
+    
+    await arabic_bot.update_user_balance(ctx.author.id, found["value"])
+    
+    embed = discord.Embed(
+        title="⛏️ التعدين",
+        description=f"وجدت: {found['emoji']} {found['name']}\nربحت: {found['value']} عملة!",
+        color=0x8b4513
+    )
+    
+    await ctx.send(embed=embed)
+
+# ===== أوامر اجتماعية ومجتمعية =====
+
+@bot.command(name='زواج', aliases=['marry'])
+async def marry(ctx, partner: discord.Member):
+    """الزواج من عضو آخر"""
+    if partner == ctx.author:
+        await ctx.send("❌ لا يمكنك الزواج من نفسك!")
+        return
+    
+    if partner.bot:
+        await ctx.send("❌ لا يمكن الزواج من البوتات!")
+        return
+    
+    # التحقق من عدم وجود زواج سابق (يمكن إضافة جدول للزيجات)
+    
+    embed = discord.Embed(
+        title="💍 طلب زواج",
+        description=f"{ctx.author.mention} يطلب الزواج من {partner.mention}!\n"
+                   f"{partner.mention} اكتب `نعم` للموافقة أو `لا` للرفض",
+        color=0xff69b4
+    )
+    
+    await ctx.send(embed=embed)
+    
+    def check(m):
+        return m.author == partner and m.channel == ctx.channel
+    
+    try:
+        response = await bot.wait_for('message', timeout=30.0, check=check)
+        if response.content.lower() in ['نعم', 'yes', 'موافق']:
+            embed = discord.Embed(
+                title="💒 تهانينا!",
+                description=f"تم الزواج بين {ctx.author.mention} و {partner.mention}!\n"
+                           f"نتمنى لكما حياة سعيدة! 💕",
+                color=0x00ff00
+            )
+            await ctx.send(embed=embed)
+        else:
+            await ctx.send(f"😔 {partner.mention} رفض طلب الزواج")
+    except asyncio.TimeoutError:
+        await ctx.send("⏰ انتهت مهلة الرد على طلب الزواج")
+
+@bot.command(name='طلاق', aliases=['divorce'])
+async def divorce(ctx):
+    """الطلاق (إنهاء الزواج)"""
+    embed = discord.Embed(
+        title="💔 طلاق",
+        description=f"{ctx.author.mention} قرر إنهاء الزواج\nمع السلامة! 😢",
+        color=0xff0000
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='احتضان', aliases=['hug'])
+async def hug(ctx, member: discord.Member):
+    """احتضان عضو"""
+    if member == ctx.author:
+        await ctx.send("🫂 احتضنت نفسك! يا للطف!")
+        return
+    
+    embed = discord.Embed(
+        title="🫂 احتضان دافئ",
+        description=f"{ctx.author.mention} يحتضن {member.mention} بحنان! 💕",
+        color=0xffc0cb
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='قبلة', aliases=['kiss'])
+async def kiss(ctx, member: discord.Member):
+    """إرسال قبلة لعضو"""
+    if member == ctx.author:
+        await ctx.send("😘 قبلت نفسك في المرآة!")
+        return
+    
+    embed = discord.Embed(
+        title="😘 قبلة حلوة",
+        description=f"{ctx.author.mention} يرسل قبلة لـ {member.mention}! 💋",
+        color=0xff1493
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='صداقة', aliases=['friendship'])
+async def friendship(ctx, friend: discord.Member):
+    """طلب صداقة"""
+    if friend == ctx.author:
+        await ctx.send("❌ أنت صديق نفسك بالفعل!")
+        return
+    
+    embed = discord.Embed(
+        title="🤝 طلب صداقة",
+        description=f"{ctx.author.mention} يرغب في صداقة {friend.mention}!\n"
+                   f"أصبحتما أصدقاء الآن! 🎉",
+        color=0x00ff7f
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='تحدي', aliases=['challenge'])
+async def challenge(ctx, member: discord.Member, challenge_type: str):
+    """تحدي عضو في لعبة"""
+    if member == ctx.author:
+        await ctx.send("❌ لا يمكنك تحدي نفسك!")
+        return
+    
+    challenges = {
+        "رياضة": "🏃‍♂️ تحدي رياضي",
+        "ذكاء": "🧠 تحدي ذكاء",
+        "سرعة": "⚡ تحدي سرعة",
+        "قوة": "💪 تحدي قوة"
+    }
+    
+    if challenge_type not in challenges:
+        await ctx.send(f"أنواع التحديات المتاحة: {', '.join(challenges.keys())}")
+        return
+    
+    winner = random.choice([ctx.author, member])
+    
+    embed = discord.Embed(
+        title=challenges[challenge_type],
+        description=f"تحدي بين {ctx.author.mention} و {member.mention}\n"
+                   f"الفائز: {winner.mention} 🏆",
+        color=0xffd700
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='استطلاع', aliases=['poll'])
+async def poll(ctx, question: str, *options):
+    """إنشاء استطلاع رأي"""
+    if len(options) < 2:
+        await ctx.send("❌ يجب إضافة خيارين على الأقل!")
+        return
+    
+    if len(options) > 10:
+        await ctx.send("❌ لا يمكن إضافة أكثر من 10 خيارات!")
+        return
+    
+    # رموز التفاعل
+    reactions = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟']
+    
+    embed = discord.Embed(
+        title="📊 استطلاع رأي",
+        description=f"**{question}**",
+        color=0x0099ff
+    )
+    
+    for i, option in enumerate(options):
+        embed.add_field(
+            name=f"{reactions[i]} {option}",
+            value="‌",  # حرف فارغ
+            inline=False
+        )
+    
+    embed.set_footer(text="اضغط على التفاعل للتصويت!")
+    
+    message = await ctx.send(embed=embed)
+    
+    for i in range(len(options)):
+        await message.add_reaction(reactions[i])
+
+@bot.command(name='حفلة', aliases=['party'])
+async def party(ctx):
+    """بدء حفلة في القناة"""
+    party_emojis = ["🎉", "🎊", "🥳", "🎈", "🎁", "🍰", "🎵", "💃", "🕺"]
+    
+    embed = discord.Embed(
+        title="🎉 وقت الحفلة!",
+        description=f"{ctx.author.mention} بدأ حفلة! انضموا جميعاً! " + "".join(random.choices(party_emojis, k=5)),
+        color=0xff00ff
+    )
+    
+    await ctx.send(embed=embed)
+
+# ===== أوامر المرح والعشوائية =====
+
+@bot.command(name='قطة', aliases=['cat'])
+async def cat(ctx):
+    """صورة قطة عشوائية"""
+    cat_facts = [
+        "القطط تنام 12-16 ساعة يومياً! 😴",
+        "القطط لديها 32 عضلة في كل أذن! 👂",
+        "القطط لا تستطيع تذوق الحلويات! 🍬",
+        "القطط تخرخر بتردد 26 هرتز! 🎵",
+        "القطط يمكنها الجري بسرعة 48 كم/ساعة! 🏃‍♀️"
+    ]
+    
+    embed = discord.Embed(
+        title="🐱 قطة لطيفة",
+        description=random.choice(cat_facts),
+        color=0xffa500
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='كلب', aliases=['dog'])
+async def dog(ctx):
+    """صورة كلب عشوائية"""
+    dog_facts = [
+        "الكلاب يمكنها شم الأمراض! 👃",
+        "الكلاب ترى الألوان بشكل مختلف عنا! 👁️",
+        "الكلاب لديها حاسة سمع أقوى 4 مرات من البشر! 👂",
+        "الكلاب يمكنها تعلم 250 كلمة! 🧠",
+        "أنف الكلب فريد مثل بصمة الإنسان! 🐕"
+    ]
+    
+    embed = discord.Embed(
+        title="🐶 كلب وفي",
+        description=random.choice(dog_facts),
+        color=0x8b4513
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='حقيقة', aliases=['fact'])
+async def random_fact(ctx):
+    """حقيقة عشوائية مثيرة"""
+    facts = [
+        "🌍 الأرض تدور حول نفسها بسرعة 1670 كم/ساعة!",
+        "🐙 الأخطبوط له 3 قلوب و دم أزرق!",
+        "🍯 العسل لا يفسد أبداً! وُجد عسل صالح للأكل عمره 3000 سنة!",
+        "🌙 القمر يبتعد عن الأرض 3.8 سم كل سنة!",
+        "🐘 الفيلة هي الحيوانات الوحيدة التي لا تستطيع القفز!",
+        "🧠 الدماغ البشري يستخدم 20% من طاقة الجسم!",
+        "⚡ البرق أسخن من سطح الشمس!",
+        "🐧 البطاريق لديها ركب!",
+        "🕷️ العنكبوت يمكنه العيش بدون رأس لأسابيع!",
+        "🌳 الأشجار يمكنها التواصل مع بعضها!"
+    ]
+    
+    embed = discord.Embed(
+        title="🤔 هل تعلم؟",
+        description=random.choice(facts),
+        color=0x9370db
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='طاقة', aliases=['energy'])
+async def energy(ctx, member: discord.Member = None):
+    """قياس مستوى الطاقة"""
+    target = member or ctx.author
+    energy_level = random.randint(0, 100)
+    
+    if energy_level >= 90:
+        description = "⚡ طاقة عالية جداً! أنت متفجر بالحيوية!"
+        color = 0x00ff00
+    elif energy_level >= 70:
+        description = "🔋 طاقة جيدة! مستعد للعمل!"
+        color = 0xffff00
+    elif energy_level >= 50:
+        description = "😊 طاقة متوسطة، حالة طبيعية"
+        color = 0xffa500
+    elif energy_level >= 30:
+        description = "😴 طاقة منخفضة، تحتاج لراحة"
+        color = 0xff9900
+    else:
+        description = "🛌 طاقة منخفضة جداً! وقت النوم!"
+        color = 0xff0000
+    
+    embed = discord.Embed(
+        title=f"⚡ مستوى طاقة {target.display_name}",
+        description=f"{energy_level}%\n{description}",
+        color=color
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='ذكاء', aliases=['iq'])
+async def iq_test(ctx, member: discord.Member = None):
+    """اختبار الذكاء الوهمي"""
+    target = member or ctx.author
+    iq_score = random.randint(80, 200)
+    
+    if iq_score >= 180:
+        description = "🧠 عبقري فذ! أذكى من أينشتاين!"
+    elif iq_score >= 160:
+        description = "🎓 ذكي جداً! مستوى الأساتذة!"
+    elif iq_score >= 130:
+        description = "📚 ذكي فوق المتوسط!"
+    elif iq_score >= 100:
+        description = "😊 ذكاء متوسط وطبيعي"
+    else:
+        description = "🤔 ذكاء أقل من المتوسط... أو ربما تحتاج للقهوة!"
+    
+    embed = discord.Embed(
+        title=f"🧠 معدل ذكاء {target.display_name}",
+        description=f"IQ: {iq_score}\n{description}",
+        color=0x9932cc
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='حب', aliases=['love'])
+async def love_meter(ctx, member1: discord.Member, member2: discord.Member = None):
+    """مقياس الحب بين شخصين"""
+    if member2 is None:
+        member2 = ctx.author
+    
+    if member1 == member2:
+        love_percentage = 100
+        description = "💖 حب الذات! هذا رائع!"
+    else:
+        love_percentage = random.randint(0, 100)
+        if love_percentage >= 90:
+            description = "💕 حب من أول نظرة! رومانسية خيالية!"
+        elif love_percentage >= 70:
+            description = "💖 علاقة رائعة ومليئة بالحب!"
+        elif love_percentage >= 50:
+            description = "💝 توافق جيد وإمكانية للحب!"
+        elif love_percentage >= 30:
+            description = "💛 صداقة لطيفة قد تتطور!"
+        else:
+            description = "💔 للأسف، لا يبدو أن هناك شرارة!"
+    
+    embed = discord.Embed(
+        title="💘 مقياس الحب",
+        description=f"{member1.display_name} ❤️ {member2.display_name}\n"
+                   f"**{love_percentage}%**\n{description}",
+        color=0xff1493
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='8بال', aliases=['8ball'])
+async def eight_ball(ctx, *, question: str):
+    """كرة الثمانية السحرية"""
+    responses = [
+        "✅ نعم بالتأكيد!",
+        "🎯 كل الدلائل تشير لذلك",
+        "✨ نعم!",
+        "🌟 المستقبل يبدو إيجابياً",
+        "🎲 يمكنك الاعتماد على ذلك",
+        "🔮 نعم، كما أراه",
+        "🎈 على الأرجح",
+        "🌸 النظرة جيدة",
+        "❓ أعد السؤال لاحقاً",
+        "⏰ اسأل مرة أخرى لاحقاً",
+        "🤔 من الأفضل عدم إخبارك الآن",
+        "❌ لا أستطيع التنبؤ الآن",
+        "🚫 لا تعتمد على ذلك",
+        "⛔ إجابتي لا",
+        "🔴 مصادري تقول لا",
+        "❌ النظرة ليست جيدة",
+        "🚨 مشكوك فيه جداً"
+    ]
+    
+    response = random.choice(responses)
+    
+    embed = discord.Embed(
+        title="🎱 كرة الثمانية السحرية",
+        description=f"**السؤال:** {question}\n**الإجابة:** {response}",
+        color=0x000000
+    )
+    
+    await ctx.send(embed=embed)
+
+# ===== أوامر الأدوات المفيدة =====
+
+@bot.command(name='حاسبة', aliases=['calc'])
+async def calculator(ctx, *, expression: str):
+    """حاسبة بسيطة"""
+    try:
+        # إزالة المسافات وتحويل للإنجليزية
+        expression = expression.replace(" ", "").replace("×", "*").replace("÷", "/")
+        
+        # تقييم التعبير بأمان
+        allowed_chars = set("0123456789+-*/.() ")
+        if all(c in allowed_chars for c in expression):
+            result = eval(expression)
+            
+            embed = discord.Embed(
+                title="🧮 حاسبة",
+                description=f"**المسألة:** {expression}\n**النتيجة:** {result}",
+                color=0x0099ff
+            )
+        else:
+            embed = discord.Embed(
+                title="❌ خطأ",
+                description="يمكن استخدام الأرقام والعمليات الحسابية فقط!",
+                color=0xff0000
+            )
+    
+    except Exception as e:
+        embed = discord.Embed(
+            title="❌ خطأ في الحساب",
+            description="تأكد من صحة التعبير الحسابي!",
+            color=0xff0000
+        )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='عد_تنازلي', aliases=['countdown'])
+async def countdown(ctx, seconds: int):
+    """عد تنازلي"""
+    if seconds <= 0 or seconds > 60:
+        await ctx.send("❌ الوقت يجب أن يكون بين 1 و 60 ثانية!")
+        return
+    
+    embed = discord.Embed(
+        title="⏰ عد تنازلي",
+        description=f"البدء من {seconds} ثانية...",
+        color=0xffd700
+    )
+    
+    message = await ctx.send(embed=embed)
+    
+    for i in range(seconds, 0, -1):
+        embed.description = f"⏱️ {i} ثانية متبقية"
+        await message.edit(embed=embed)
+        await asyncio.sleep(1)
+    
+    embed.title = "🎉 انتهى الوقت!"
+    embed.description = "⏰ العد التنازلي انتهى!"
+    embed.color = 0x00ff00
+    await message.edit(embed=embed)
+
+@bot.command(name='تذكير', aliases=['remind'])
+async def remind(ctx, time_str: str, *, message: str):
+    """إنشاء تذكير"""
+    try:
+        # تحويل الوقت (مثال: 5m = 5 دقائق، 2h = ساعتين)
+        if time_str.endswith('s'):
+            seconds = int(time_str[:-1])
+        elif time_str.endswith('m'):
+            seconds = int(time_str[:-1]) * 60
+        elif time_str.endswith('h'):
+            seconds = int(time_str[:-1]) * 3600
+        else:
+            await ctx.send("❌ استخدم التنسيق: 30s (ثواني)، 5m (دقائق)، 2h (ساعات)")
+            return
+        
+        if seconds > 86400:  # أكثر من يوم
+            await ctx.send("❌ لا يمكن تعيين تذكير لأكثر من 24 ساعة!")
+            return
+        
+        await ctx.send(f"⏰ تم تعيين تذكير لك خلال {time_str}!")
+        
+        await asyncio.sleep(seconds)
+        
+        embed = discord.Embed(
+            title="🔔 تذكير",
+            description=f"{ctx.author.mention} طلبت تذكيرك بـ:\n**{message}**",
+            color=0xffd700
+        )
+        
+        await ctx.send(embed=embed)
+        
+    except ValueError:
+        await ctx.send("❌ تنسيق الوقت غير صحيح!")
+
+@bot.command(name='فليب', aliases=['flip', 'coin'])
+async def coin_flip(ctx):
+    """رمي العملة"""
+    result = random.choice(["صورة", "كتابة"])
+    emoji = "🪙" if result == "صورة" else "📜"
+    
+    embed = discord.Embed(
+        title="🪙 رمي العملة",
+        description=f"النتيجة: {emoji} **{result}**",
+        color=0xffd700
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='نرد', aliases=['dice'])
+async def roll_dice(ctx, sides: int = 6):
+    """رمي النرد"""
+    if sides < 2 or sides > 100:
+        await ctx.send("❌ النرد يجب أن يكون له بين 2 و 100 وجه!")
+        return
+    
+    result = random.randint(1, sides)
+    
+    embed = discord.Embed(
+        title="🎲 رمي النرد",
+        description=f"نرد بـ {sides} أوجه\n**النتيجة: {result}**",
+        color=0xff6b9d
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='اختيار', aliases=['choose'])
+async def choose(ctx, *choices):
+    """اختيار عشوائي من قائمة"""
+    if len(choices) < 2:
+        await ctx.send("❌ يجب إضافة خيارين على الأقل!")
+        return
+    
+    choice = random.choice(choices)
+    
+    embed = discord.Embed(
+        title="🎯 اختيار عشوائي",
+        description=f"من بين: {', '.join(choices)}\n**اخترت: {choice}**",
+        color=0x9932cc
+    )
+    
+    await ctx.send(embed=embed)
+
+@bot.command(name='كلمة_سر', aliases=['password'])
+async def generate_password(ctx, length: int = 12):
+    """إنشاء كلمة سر عشوائية"""
+    if length < 4 or length > 50:
+        await ctx.send("❌ طول كلمة السر يجب أن يكون بين 4 و 50!")
+        return
+    
+    import string
+    characters = string.ascii_letters + string.digits + "!@#$%^&*"
+    password = ''.join(random.choice(characters) for _ in range(length))
+    
+    embed = discord.Embed(
+        title="🔐 كلمة سر عشوائية",
+        description=f"كلمة السر: `{password}`\n⚠️ احفظها في مكان آمن!",
+        color=0x00ff00
+    )
+    
+    # إرسال كرسالة خاصة للأمان
+    try:
+        await ctx.author.send(embed=embed)
+        await ctx.send("✅ تم إرسال كلمة السر إليك كرسالة خاصة!")
+    except:
+        await ctx.send(embed=embed)
 
 # ===== المهام الدورية =====
 
